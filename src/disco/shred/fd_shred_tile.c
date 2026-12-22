@@ -20,6 +20,7 @@
 #include "fd_rnonce_ss.h"
 #include "fd_shred_tile.h"
 #include "../store/fd_store.h"
+#include "../bundle/fd_bundle_tpu.h"
 #include "../keyguard/fd_keyload.h"
 #include "../keyguard/fd_keyguard.h"
 #include "../keyguard/fd_keyswitch.h"
@@ -99,6 +100,7 @@
 #define IN_KIND_IPECHO  ( 7UL)
 #define IN_KIND_GOSSIP  ( 8UL)
 #define IN_KIND_ROOTEDR (11UL) /* Alpenglow */
+#define IN_KIND_BUNDLE  (12UL) /* Harmonic */
 
 #define NET_OUT_IDX     1
 #define SIGN_OUT_IDX    2
@@ -184,6 +186,11 @@ typedef struct {
   fd_shred_dest_weighted_t adtl_dests_leader    [ FD_TOPO_ADTL_DESTS_MAX ];
   ulong                    adtl_dests_retransmit_cnt;
   fd_shred_dest_weighted_t adtl_dests_retransmit[ FD_TOPO_ADTL_DESTS_MAX ];
+
+  /* Harmonic: shred receiver advertised by the connected relayer, sent
+     all leader shreds before anyone else.  ip4==0 if none. */
+  fd_shred_dest_weighted_t harmonic_dest[1];
+  fd_bundle_tpu_update_t   tpu_upd_buf[1];
 
   fd_ip4_udp_hdrs_t data_shred_net_hdr  [1];
   fd_ip4_udp_hdrs_t parity_shred_net_hdr[1];
@@ -420,6 +427,10 @@ before_frag( fd_shred_ctx_t * ctx,
     return 1;
   }
 
+  /* Before the shred version check, so the bundle tile is never
+     backpressured */
+  if( FD_UNLIKELY( ctx->in_kind[ in_idx ]==IN_KIND_BUNDLE ) ) return sig!=FD_BUNDLE_TPU_UPDATE;
+
   if( FD_UNLIKELY( !ctx->shredder->shred_version ) ) return -1;
 
   if( FD_LIKELY( ctx->in_kind[ in_idx ]==IN_KIND_POH ) ) {
@@ -472,6 +483,14 @@ during_frag( fd_shred_ctx_t * ctx,
                    ctx->in[ in_idx ].chunk0, ctx->in[ in_idx ].wmark ));
     uchar const * gossip_upd_msg = fd_chunk_to_laddr_const( ctx->in[ in_idx ].mem, chunk );
     fd_memcpy( ctx->gossip_upd_buf, gossip_upd_msg, sz );
+    return;
+  }
+
+  if( FD_UNLIKELY( ctx->in_kind[ in_idx ]==IN_KIND_BUNDLE ) ) {
+    if( FD_UNLIKELY( chunk<ctx->in[ in_idx ].chunk0 || chunk>ctx->in[ in_idx ].wmark || sz!=sizeof(fd_bundle_tpu_update_t) ) )
+      FD_LOG_ERR(( "chunk %lu %lu corrupt, not in range [%lu,%lu]", chunk, sz,
+                   ctx->in[ in_idx ].chunk0, ctx->in[ in_idx ].wmark ));
+    *ctx->tpu_upd_buf = *(fd_bundle_tpu_update_t const *)fd_chunk_to_laddr_const( ctx->in[ in_idx ].mem, chunk );
     return;
   }
 
@@ -843,6 +862,12 @@ send_shred( fd_shred_ctx_t                 * ctx,
   ctx->net_out_chunk = fd_dcache_compact_next( chunk, pkt_sz, ctx->net_out_chunk0, ctx->net_out_wmark );
 }
 
+static inline int
+is_harmonic_dest( fd_shred_ctx_t const *           ctx,
+                  fd_shred_dest_weighted_t const * dest ) {
+  return dest->ip4==ctx->harmonic_dest->ip4 && dest->port==ctx->harmonic_dest->port;
+}
+
 /* Send the set's received (or, if received is 0, its produced and
    recovered) shreds to their turbine destinations: the leader's first
    hop, or our children. */
@@ -880,8 +905,12 @@ fan_out( fd_shred_ctx_t *     ctx,
       for( ulong j=0UL; j<ctx->adtl_dests_retransmit_cnt; j++ ) send_shred( ctx, stem, shreds[ i ], ctx->adtl_dests_retransmit+j, tsorig );
     }
   } else {
+    for( ulong i=0UL; i<k; i++ ) send_shred( ctx, stem, shreds[ i ], ctx->harmonic_dest, tsorig );
     for( ulong i=0UL; i<k; i++ ) {
-      for( ulong j=0UL; j<ctx->adtl_dests_leader_cnt; j++ ) send_shred( ctx, stem, shreds[ i ], ctx->adtl_dests_leader+j, tsorig );
+      for( ulong j=0UL; j<ctx->adtl_dests_leader_cnt; j++ ) {
+        if( FD_UNLIKELY( is_harmonic_dest( ctx, ctx->adtl_dests_leader+j ) ) ) continue; /* already sent */
+        send_shred( ctx, stem, shreds[ i ], ctx->adtl_dests_leader+j, tsorig );
+      }
     }
     out_stride = k;
     *max_dest_cnt = 2UL; /* Root of turbine tree and next leader */
@@ -895,7 +924,11 @@ fan_out( fd_shred_ctx_t *     ctx,
   if( FD_UNLIKELY( !dests ) ) return;
 
   for( ulong i=0UL; i<k; i++ ) {
-    for( ulong j=0UL; j<*max_dest_cnt; j++ ) send_shred( ctx, stem, shreds[ i ], fd_shred_dest_idx_to_dest( sdest, dests[ j*out_stride+i ]), tsorig );
+    for( ulong j=0UL; j<*max_dest_cnt; j++ ) {
+      fd_shred_dest_weighted_t const * dest = fd_shred_dest_idx_to_dest( sdest, dests[ j*out_stride+i ] );
+      if( FD_UNLIKELY( is_leader && is_harmonic_dest( ctx, dest ) ) ) continue; /* already sent */
+      send_shred( ctx, stem, shreds[ i ], dest, tsorig );
+    }
   }
 }
 
@@ -1057,6 +1090,12 @@ after_frag( fd_shred_ctx_t *    ctx,
 
   if( FD_UNLIKELY( ctx->in_kind[ in_idx ]==IN_KIND_EPOCH ) ) {
     fd_stake_ci_epoch_msg_fini( ctx->stake_ci );
+    return;
+  }
+
+  if( FD_UNLIKELY( ctx->in_kind[ in_idx ]==IN_KIND_BUNDLE ) ) {
+    ctx->harmonic_dest->ip4  = ctx->tpu_upd_buf->shred_ip4_addr;
+    ctx->harmonic_dest->port = ctx->tpu_upd_buf->shred_port;
     return;
   }
 
@@ -1459,6 +1498,8 @@ unprivileged_init( fd_topo_t const *      topo,
 
   ctx->net_id   = (ushort)0;
 
+  memset( ctx->harmonic_dest, 0, sizeof(ctx->harmonic_dest) );
+
   fd_ip4_udp_hdr_init( ctx->data_shred_net_hdr,   FD_SHRED_MIN_SZ, 0, tile->shred.shred_listen_port );
   fd_ip4_udp_hdr_init( ctx->parity_shred_net_hdr, FD_SHRED_MAX_SZ, 0, tile->shred.shred_listen_port );
 
@@ -1477,6 +1518,7 @@ unprivileged_init( fd_topo_t const *      topo,
     else if( FD_LIKELY( !strcmp( link->name, "ipecho_out"    ) ) ) ctx->in_kind[ i ] = IN_KIND_IPECHO;
     else if( FD_LIKELY( !strcmp( link->name, "replay_slot"   ) ) ) ctx->in_kind[ i ] = IN_KIND_ROOTEDR;
     else if( FD_LIKELY( !strcmp( link->name, "gossip_ciaddr" ) ) ) ctx->in_kind[ i ] = IN_KIND_GOSSIP;
+    else if( FD_LIKELY( !strcmp( link->name, "bundle_gossi"  ) ) ) ctx->in_kind[ i ] = IN_KIND_BUNDLE;
 
     else FD_LOG_ERR(( "shred tile has unexpected input link %lu %s", i, link->name ));
 

@@ -1500,7 +1500,8 @@ fd_bundle_tpu_client_status( fd_bundle_tile_t const * ctx ) {
     return FD_BUNDLE_STATE_CONNECTING;
   }
 
-  if( FD_UNLIKELY( !ctx->tpu_packet_subscription_live ) ) {
+  if( FD_UNLIKELY( ( !ctx->tpu_config_avail             ) |
+                   ( !ctx->tpu_packet_subscription_live ) ) ) {
     return FD_BUNDLE_STATE_CONNECTING;
   }
 
@@ -2097,6 +2098,23 @@ static void
 fd_bundle_tpu_client_request_failed( fd_bundle_tile_t * ctx,
                                      ulong              request_ctx );
 
+/* Parse a string IPv4 address and port.  An absent or invalid socket
+   yields 0:0. */
+static void
+fd_bundle_tpu_parse_socket( shared_Socket const * sock,
+                            uint *                ip4_addr,
+                            ushort *              port ) {
+  char ip_str[ sizeof(sock->ip.bytes)+1UL ];
+  ulong len = fd_ulong_min( sock->ip.size, sizeof(sock->ip.bytes) );
+  fd_memcpy( ip_str, sock->ip.bytes, len );
+  ip_str[ len ] = '\0';
+
+  uint addr = 0U;
+  int  ok   = fd_cstr_to_ip4_addr( ip_str, &addr ) && addr && sock->port>0L && sock->port<=(long)USHORT_MAX;
+  *ip4_addr = ok ? addr               : 0U;
+  *port     = ok ? (ushort)sock->port : (ushort)0;
+}
+
 /* Handle a GetTpuConfigsResponse from the TPU endpoint. */
 static void
 fd_bundle_tpu_client_handle_tpu_configs(
@@ -2111,36 +2129,16 @@ fd_bundle_tpu_client_handle_tpu_configs(
     return;
   }
 
-  /* Parse TPU address from string IP + port */
-  uint tpu_ip4_addr = 0;
-  if( res.has_tpu && res.tpu.ip.size>0 ) {
-    /* Null-terminate the IP string */
-    char ip_str[65];
-    ulong len = fd_ulong_min( res.tpu.ip.size, sizeof(ip_str)-1 );
-    fd_memcpy( ip_str, res.tpu.ip.bytes, len );
-    ip_str[len] = '\0';
-    fd_cstr_to_ip4_addr( ip_str, &tpu_ip4_addr );
-  }
+  fd_bundle_tpu_parse_socket( &res.tpu,            &ctx->tpu_config_tpu_ip4_addr,     &ctx->tpu_config_tpu_port     );
+  fd_bundle_tpu_parse_socket( &res.tpu_forward,    &ctx->tpu_config_tpu_fwd_ip4_addr, &ctx->tpu_config_tpu_fwd_port );
+  fd_bundle_tpu_parse_socket( &res.shred_receiver, &ctx->tpu_config_shred_ip4_addr,   &ctx->tpu_config_shred_port   );
+  ctx->tpu_config_avail       = 1;
+  ctx->tpu_config_valid_until = fd_bundle_now( ctx ) + (long)60e9;  /* 60 second TTL */
 
-  uint tpu_fwd_ip4_addr = 0;
-  if( res.has_tpu_forward && res.tpu_forward.ip.size>0 ) {
-    char ip_str[65];
-    ulong len = fd_ulong_min( res.tpu_forward.ip.size, sizeof(ip_str)-1 );
-    fd_memcpy( ip_str, res.tpu_forward.ip.bytes, len );
-    ip_str[len] = '\0';
-    fd_cstr_to_ip4_addr( ip_str, &tpu_fwd_ip4_addr );
-  }
-
-  ctx->tpu_config_tpu_ip4_addr     = tpu_ip4_addr;
-  ctx->tpu_config_tpu_port         = res.has_tpu ? (ushort)res.tpu.port : 0;
-  ctx->tpu_config_tpu_fwd_ip4_addr = tpu_fwd_ip4_addr;
-  ctx->tpu_config_tpu_fwd_port     = res.has_tpu_forward ? (ushort)res.tpu_forward.port : 0;
-  ctx->tpu_config_avail            = 1;
-  ctx->tpu_config_valid_until      = fd_bundle_now( ctx ) + (long)60e9;  /* 60 second TTL */
-
-  FD_LOG_INFO(( "TPU configs: tpu=" FD_IP4_ADDR_FMT ":%u, tpu_fwd=" FD_IP4_ADDR_FMT ":%u",
-                FD_IP4_ADDR_FMT_ARGS( tpu_ip4_addr ), ctx->tpu_config_tpu_port,
-                FD_IP4_ADDR_FMT_ARGS( tpu_fwd_ip4_addr ), ctx->tpu_config_tpu_fwd_port ));
+  FD_LOG_INFO(( "TPU configs: tpu=" FD_IP4_ADDR_FMT ":%u, tpu_fwd=" FD_IP4_ADDR_FMT ":%u, shred_receiver=" FD_IP4_ADDR_FMT ":%u",
+                FD_IP4_ADDR_FMT_ARGS( ctx->tpu_config_tpu_ip4_addr ),     ctx->tpu_config_tpu_port,
+                FD_IP4_ADDR_FMT_ARGS( ctx->tpu_config_tpu_fwd_ip4_addr ), ctx->tpu_config_tpu_fwd_port,
+                FD_IP4_ADDR_FMT_ARGS( ctx->tpu_config_shred_ip4_addr ),   ctx->tpu_config_shred_port ));
 }
 
 static void

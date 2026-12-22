@@ -279,6 +279,8 @@ struct fd_bundle_tile {
   ushort tpu_config_tpu_port;           /* host byte order */
   uint   tpu_config_tpu_fwd_ip4_addr;   /* network byte order */
   ushort tpu_config_tpu_fwd_port;       /* host byte order */
+  uint   tpu_config_shred_ip4_addr;     /* network byte order */
+  ushort tpu_config_shred_port;         /* host byte order */
 
   /* Error backoff for TPU endpoint */
   uint  tpu_backoff_iter;
@@ -337,11 +339,13 @@ struct fd_bundle_tile {
   /* TPU status for gossip updates */
   uchar tpu_status_recent;  /* most recently observed TPU status */
   uchar tpu_connected_gossip; /* last connected state sent to gossip link */
-  /* TPU address last sent to gossip */
+  /* Relayer addresses last sent to gossip and shred */
   uint   tpu_gossip_tpu_ip4_addr;
   ushort tpu_gossip_tpu_port;
   uint   tpu_gossip_tpu_fwd_ip4_addr;
   ushort tpu_gossip_tpu_fwd_port;
+  uint   tpu_gossip_shred_ip4_addr;
+  ushort tpu_gossip_shred_port;
 
   /* ========== Harmonic block mode  ========== */
 

@@ -1,5 +1,6 @@
 #include "test_bundle_common.c"
 #include "proto/auth.pb.h"
+#include "proto/tpu.pb.h"
 #include "proto/block_engine.pb.h"
 #include "../../ballet/base58/fd_base58.h"
 #include "../../third_party/nanopb/pb_decode.h"
@@ -2254,6 +2255,66 @@ FD_UNIT_TEST( harmonic_staging_partial_drain ) {
   FD_TEST( published_txn_cnt( env )==8UL );
   for( ulong i=0UL; i<8UL; i++ ) FD_TEST( fd_txn_m_payload_const( published_txn( env, i, NULL ) )[0]==(uchar)i );
 
+  test_bundle_env_destroy( env );
+}
+
+static void
+rx_tpu_configs( fd_bundle_tile_t * state,
+                char const *       shred_ip, /* NULL if absent */
+                long               shred_port ) {
+  tpu_GetTpuConfigsResponse res = tpu_GetTpuConfigsResponse_init_default;
+  if( shred_ip ) {
+    res.has_shred_receiver     = 1;
+    res.shred_receiver.ip.size = (pb_size_t)strlen( shred_ip );
+    fd_memcpy( res.shred_receiver.ip.bytes, shred_ip, strlen( shred_ip ) );
+    res.shred_receiver.port    = shred_port;
+  }
+  uchar buf[ 256 ];
+  pb_ostream_t ostream = pb_ostream_from_buffer( buf, sizeof(buf) );
+  FD_TEST( pb_encode( &ostream, &tpu_GetTpuConfigsResponse_msg, &res ) );
+  fd_bundle_tpu_client_grpc_callbacks.rx_msg( state, buf, ostream.bytes_written, FD_BUNDLE_CLIENT_REQ_GetTpuConfigs );
+  FD_TEST( state->tpu_config_avail );
+}
+
+FD_UNIT_TEST( tpu_configs_shred_receiver ) {
+  test_bundle_env_t env[1]; test_bundle_env_create( env, wksp );
+  fd_bundle_tile_t * state = env->state;
+
+  rx_tpu_configs( state, "192.0.2.1", 65535L );
+  FD_TEST( state->tpu_config_shred_ip4_addr==FD_IP4_ADDR( 192,0,2,1 ) );
+  FD_TEST( state->tpu_config_shred_port==65535 );
+
+  /* Absent or invalid: no receiver */
+  static struct { char const * ip; long port; } const bad[] = {
+    { NULL, 0L }, { "192.0.2.1", 0L }, { "192.0.2.1", 65536L }, { "192.0.2.1", -1L }, { "0.0.0.0", 8002L }, { "relayer", 8002L }
+  };
+  for( ulong i=0UL; i<sizeof(bad)/sizeof(bad[0]); i++ ) {
+    rx_tpu_configs( state, "192.0.2.1", 8002L );
+    rx_tpu_configs( state, bad[ i ].ip, bad[ i ].port );
+    FD_TEST( !state->tpu_config_shred_ip4_addr );
+    FD_TEST( !state->tpu_config_shred_port );
+  }
+
+  test_bundle_env_destroy( env );
+}
+
+/* The TPU is not connected until its addresses are known */
+FD_UNIT_TEST( tpu_client_status_waits_for_configs ) {
+  test_bundle_env_t env[1]; test_bundle_env_create( env, wksp );
+  test_bundle_env_mock_conn( env );
+  fd_bundle_tile_t * state = env->state;
+
+  state->tpu_conn_enabled             = 1;
+  state->tpu_tcp_sock_connected       = 1;
+  state->tpu_grpc_client              = state->grpc_client;
+  state->tpu_auther.state             = FD_BUNDLE_AUTH_STATE_DONE_WAIT;
+  state->tpu_keepalive[0]             = state->keepalive[0];
+  state->tpu_packet_subscription_live = 1;
+  FD_TEST( fd_bundle_tpu_client_status( state )==FD_BUNDLE_STATE_CONNECTING );
+  rx_tpu_configs( state, NULL, 0L );
+  FD_TEST( fd_bundle_tpu_client_status( state )==FD_BUNDLE_STATE_CONNECTED );
+
+  state->tpu_grpc_client = NULL;
   test_bundle_env_destroy( env );
 }
 

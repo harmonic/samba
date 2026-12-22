@@ -21,6 +21,9 @@ typedef struct _tpu_GetTpuConfigsResponse {
     shared_Socket tpu;
     bool has_tpu_forward;
     shared_Socket tpu_forward;
+    /* UDP destination for leader shreds. Use the port directly, without a QUIC offset. */
+    bool has_shred_receiver;
+    shared_Socket shred_receiver;
 } tpu_GetTpuConfigsResponse;
 
 typedef struct _tpu_SubscribePacketsRequest {
@@ -44,17 +47,18 @@ extern "C" {
 
 /* Initializer values for message structs */
 #define tpu_GetTpuConfigsRequest_init_default    {0}
-#define tpu_GetTpuConfigsResponse_init_default   {false, shared_Socket_init_default, false, shared_Socket_init_default}
+#define tpu_GetTpuConfigsResponse_init_default   {false, shared_Socket_init_default, false, shared_Socket_init_default, false, shared_Socket_init_default}
 #define tpu_SubscribePacketsRequest_init_default {0}
 #define tpu_SubscribePacketsResponse_init_default {false, shared_Header_init_default, 0, {shared_Heartbeat_init_default}}
 #define tpu_GetTpuConfigsRequest_init_zero       {0}
-#define tpu_GetTpuConfigsResponse_init_zero      {false, shared_Socket_init_zero, false, shared_Socket_init_zero}
+#define tpu_GetTpuConfigsResponse_init_zero      {false, shared_Socket_init_zero, false, shared_Socket_init_zero, false, shared_Socket_init_zero}
 #define tpu_SubscribePacketsRequest_init_zero    {0}
 #define tpu_SubscribePacketsResponse_init_zero   {false, shared_Header_init_zero, 0, {shared_Heartbeat_init_zero}}
 
 /* Field tags (for use in manual encoding/decoding) */
 #define tpu_GetTpuConfigsResponse_tpu_tag        1
 #define tpu_GetTpuConfigsResponse_tpu_forward_tag 2
+#define tpu_GetTpuConfigsResponse_shred_receiver_tag 3
 #define tpu_SubscribePacketsResponse_header_tag  1
 #define tpu_SubscribePacketsResponse_heartbeat_tag 2
 #define tpu_SubscribePacketsResponse_batch_tag   3
@@ -67,11 +71,13 @@ extern "C" {
 
 #define tpu_GetTpuConfigsResponse_FIELDLIST(X, a) \
 X(a, STATIC,   OPTIONAL, MESSAGE,  tpu,               1) \
-X(a, STATIC,   OPTIONAL, MESSAGE,  tpu_forward,       2)
+X(a, STATIC,   OPTIONAL, MESSAGE,  tpu_forward,       2) \
+X(a, STATIC,   OPTIONAL, MESSAGE,  shred_receiver,    3)
 #define tpu_GetTpuConfigsResponse_CALLBACK NULL
 #define tpu_GetTpuConfigsResponse_DEFAULT NULL
 #define tpu_GetTpuConfigsResponse_tpu_MSGTYPE shared_Socket
 #define tpu_GetTpuConfigsResponse_tpu_forward_MSGTYPE shared_Socket
+#define tpu_GetTpuConfigsResponse_shred_receiver_MSGTYPE shared_Socket
 
 #define tpu_SubscribePacketsRequest_FIELDLIST(X, a) \
 
@@ -105,8 +111,8 @@ union tpu_SubscribePacketsResponse_msg_size_union {char f3[(6 + packet_PacketBat
 #endif
 #define tpu_GetTpuConfigsRequest_size            0
 #define tpu_SubscribePacketsRequest_size         0
-#if defined(shared_Socket_size) && defined(shared_Socket_size)
-#define tpu_GetTpuConfigsResponse_size           (12 + shared_Socket_size + shared_Socket_size)
+#if defined(shared_Socket_size) && defined(shared_Socket_size) && defined(shared_Socket_size)
+#define tpu_GetTpuConfigsResponse_size           (18 + shared_Socket_size + shared_Socket_size + shared_Socket_size)
 #endif
 #if defined(packet_PacketBatch_size)
 #define TPU_TPU_PB_H_MAX_SIZE                    tpu_SubscribePacketsResponse_size

@@ -368,8 +368,8 @@ before_credit( fd_bundle_tile_t *  ctx,
   }
 }
 
-/* fd_bundle_tile_tpu_gossip_due returns 1 if gossip must hear about
-   the TPU connection.  Only what gossip acts on counts: connected or
+/* fd_bundle_tile_tpu_gossip_due returns 1 if gossip and shred must hear
+   about the TPU connection.  Only what they act on counts: connected or
    not, and the addresses while connected.  Every update re-signs and
    pushes our ContactInfo, and gossip leaves this reliable link
    unconsumed until it knows the shred version, so a relayer bouncing
@@ -383,10 +383,12 @@ fd_bundle_tile_tpu_gossip_due( fd_bundle_tile_t const * ctx ) {
          ( ctx->tpu_gossip_tpu_ip4_addr     != ctx->tpu_config_tpu_ip4_addr     ||
            ctx->tpu_gossip_tpu_port         != ctx->tpu_config_tpu_port         ||
            ctx->tpu_gossip_tpu_fwd_ip4_addr != ctx->tpu_config_tpu_fwd_ip4_addr ||
-           ctx->tpu_gossip_tpu_fwd_port     != ctx->tpu_config_tpu_fwd_port );
+           ctx->tpu_gossip_tpu_fwd_port     != ctx->tpu_config_tpu_fwd_port     ||
+           ctx->tpu_gossip_shred_ip4_addr   != ctx->tpu_config_shred_ip4_addr   ||
+           ctx->tpu_gossip_shred_port       != ctx->tpu_config_shred_port );
 }
 
-/* Publish TPU connection update to the gossip tile. */
+/* Publish TPU connection update to the gossip and shred tiles. */
 static void
 fd_bundle_tile_publish_tpu_update(
     fd_bundle_tile_t *  ctx,
@@ -400,17 +402,18 @@ fd_bundle_tile_publish_tpu_update(
   update->status = is_connected ? FD_BUNDLE_TPU_UPDATE_CONNECTED : FD_BUNDLE_TPU_UPDATE_DISCONNECTED;
 
   /* When connected, populate TPU addresses from cached GetTpuConfigs response */
-  if( is_connected && ctx->tpu_config_avail ) {
+  if( is_connected ) {
     update->tpu_ip4_addr     = ctx->tpu_config_tpu_ip4_addr;
     update->tpu_port         = ctx->tpu_config_tpu_port;
     update->tpu_fwd_ip4_addr = ctx->tpu_config_tpu_fwd_ip4_addr;
     update->tpu_fwd_port     = ctx->tpu_config_tpu_fwd_port;
-  }
+    update->shred_ip4_addr   = ctx->tpu_config_shred_ip4_addr;
+    update->shred_port       = ctx->tpu_config_shred_port;
 
-  if( is_connected ) {
-    FD_LOG_NOTICE(( "Publishing TPU update: status=CONNECTED tpu=" FD_IP4_ADDR_FMT ":%u tpu_fwd=" FD_IP4_ADDR_FMT ":%u",
+    FD_LOG_NOTICE(( "Publishing TPU update: status=CONNECTED tpu=" FD_IP4_ADDR_FMT ":%u tpu_fwd=" FD_IP4_ADDR_FMT ":%u shred_receiver=" FD_IP4_ADDR_FMT ":%u",
                     FD_IP4_ADDR_FMT_ARGS( update->tpu_ip4_addr ), update->tpu_port,
-                    FD_IP4_ADDR_FMT_ARGS( update->tpu_fwd_ip4_addr ), update->tpu_fwd_port ));
+                    FD_IP4_ADDR_FMT_ARGS( update->tpu_fwd_ip4_addr ), update->tpu_fwd_port,
+                    FD_IP4_ADDR_FMT_ARGS( update->shred_ip4_addr ), update->shred_port ));
   } else {
     FD_LOG_NOTICE(( "Publishing TPU update: status=DISCONNECTED" ));
   }
@@ -505,7 +508,7 @@ after_credit( fd_bundle_tile_t *  ctx,
     }
   }
 
-  /* Publish TPU status updates to gossip link */
+  /* Publish TPU status updates to gossip and shred */
   if( ctx->gossip_out.mem && fd_bundle_tile_tpu_gossip_due( ctx ) ) {
     fd_bundle_tile_publish_tpu_update( ctx, stem );
     ctx->tpu_connected_gossip        = ctx->tpu_status_recent==FD_BUNDLE_STATE_CONNECTED;
@@ -513,6 +516,8 @@ after_credit( fd_bundle_tile_t *  ctx,
     ctx->tpu_gossip_tpu_port         = ctx->tpu_config_tpu_port;
     ctx->tpu_gossip_tpu_fwd_ip4_addr = ctx->tpu_config_tpu_fwd_ip4_addr;
     ctx->tpu_gossip_tpu_fwd_port     = ctx->tpu_config_tpu_fwd_port;
+    ctx->tpu_gossip_shred_ip4_addr   = ctx->tpu_config_shred_ip4_addr;
+    ctx->tpu_gossip_shred_port       = ctx->tpu_config_shred_port;
     *charge_busy = 1;
   }
 }

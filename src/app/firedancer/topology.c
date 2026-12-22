@@ -930,12 +930,14 @@ fd_topo_initialize( config_t * config ) {
       FD_TEST( fd_pod_insert_ulong( topo->props, "harmonic_lost_slot", lost_obj->id ) );
     }
 
-    /* bundle_gossi: bundle tile publishes TPU endpoint updates to gossip. */
+    /* bundle_gossi: bundle tile publishes TPU endpoint updates to gossip
+       and shred. */
     if( leader_enabled ) {
       fd_topob_wksp( topo, "bundle_gossi" );
       fd_topob_link( topo, "bundle_gossi", "bundle_gossi", 128UL, sizeof(fd_bundle_tpu_update_t), 1UL );
       fd_topob_tile_out( topo, "bundle", 0UL, "bundle_gossi", 0UL );
       fd_topob_tile_in( topo, "gossip", 0UL, "metric_in", "bundle_gossi", 0UL, FD_TOPOB_RELIABLE, FD_TOPOB_POLLED );
+      FOR(shred_tile_cnt) fd_topob_tile_in( topo, "shred", i, "metric_in", "bundle_gossi", 0UL, FD_TOPOB_RELIABLE, FD_TOPOB_POLLED );
     }
 
     if( config->tiles.gui.enabled ) { /* GUI is the only consumer of bundle_status */

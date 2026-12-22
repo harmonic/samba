@@ -196,6 +196,11 @@ test_tpu_gossip_due( void ) {
   FD_TEST( fd_bundle_tile_tpu_gossip_due( ctx ) );
   ctx->tpu_gossip_tpu_port = 8004;
 
+  ctx->tpu_config_shred_port = 8002; /* shred receiver moved */
+  FD_TEST( fd_bundle_tile_tpu_gossip_due( ctx ) );
+  ctx->tpu_gossip_shred_port = 8002;
+  FD_TEST( !fd_bundle_tile_tpu_gossip_due( ctx ) );
+
   ctx->tpu_status_recent = FD_BUNDLE_STATE_CONNECTING;
   FD_TEST( fd_bundle_tile_tpu_gossip_due( ctx ) );
 }

@@ -9,6 +9,8 @@ message GetTpuConfigsRequest {}
 message GetTpuConfigsResponse {
   shared.Socket tpu = 1;
   shared.Socket tpu_forward = 2;
+  // UDP destination for leader shreds. Use the port directly, without a QUIC offset.
+  shared.Socket shred_receiver = 3;
 }
 
 message SubscribePacketsRequest {}
