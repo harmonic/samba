@@ -87,6 +87,16 @@ typedef struct _block_engine_SetStrategyResponse {
     char dummy_field;
 } block_engine_SetStrategyResponse;
 
+/* Selects whether the block engine proxies Jito packets and bundles for this
+ validator. */
+typedef struct _block_engine_SetJitoProxyRequest {
+    bool enabled;
+} block_engine_SetJitoProxyRequest;
+
+typedef struct _block_engine_SetJitoProxyResponse {
+    char dummy_field;
+} block_engine_SetJitoProxyResponse;
+
 
 #ifdef __cplusplus
 extern "C" {
@@ -110,6 +120,8 @@ extern "C" {
 
 
 
+
+
 /* Initializer values for message structs */
 #define block_engine_SubscribePacketsRequest_init_default {0}
 #define block_engine_SubscribePacketsResponse_init_default {false, shared_Header_init_default, false, packet_PacketBatch_init_default}
@@ -122,6 +134,8 @@ extern "C" {
 #define block_engine_SubmitLeaderWindowInfoResponse_init_default {0}
 #define block_engine_SetStrategyRequest_init_default {_block_engine_SchedulingStrategy_MIN}
 #define block_engine_SetStrategyResponse_init_default {0}
+#define block_engine_SetJitoProxyRequest_init_default {0}
+#define block_engine_SetJitoProxyResponse_init_default {0}
 #define block_engine_SubscribePacketsRequest_init_zero {0}
 #define block_engine_SubscribePacketsResponse_init_zero {false, shared_Header_init_zero, false, packet_PacketBatch_init_zero}
 #define block_engine_SubscribeBundlesRequest_init_zero {0}
@@ -133,6 +147,8 @@ extern "C" {
 #define block_engine_SubmitLeaderWindowInfoResponse_init_zero {0}
 #define block_engine_SetStrategyRequest_init_zero {_block_engine_SchedulingStrategy_MIN}
 #define block_engine_SetStrategyResponse_init_zero {0}
+#define block_engine_SetJitoProxyRequest_init_zero {0}
+#define block_engine_SetJitoProxyResponse_init_zero {0}
 
 /* Field tags (for use in manual encoding/decoding) */
 #define block_engine_SubscribePacketsResponse_header_tag 1
@@ -146,6 +162,7 @@ extern "C" {
 #define block_engine_SubmitLeaderWindowInfoRequest_slot_tag 2
 #define block_engine_SubmitLeaderWindowInfoRequest_end_timestamp_tag 3
 #define block_engine_SetStrategyRequest_strategy_tag 1
+#define block_engine_SetJitoProxyRequest_enabled_tag 1
 
 /* Struct field encoding specification for nanopb */
 #define block_engine_SubscribePacketsRequest_FIELDLIST(X, a) \
@@ -213,6 +230,16 @@ X(a, STATIC,   SINGULAR, UENUM,    strategy,          1)
 #define block_engine_SetStrategyResponse_CALLBACK NULL
 #define block_engine_SetStrategyResponse_DEFAULT NULL
 
+#define block_engine_SetJitoProxyRequest_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, BOOL,     enabled,           1)
+#define block_engine_SetJitoProxyRequest_CALLBACK NULL
+#define block_engine_SetJitoProxyRequest_DEFAULT NULL
+
+#define block_engine_SetJitoProxyResponse_FIELDLIST(X, a) \
+
+#define block_engine_SetJitoProxyResponse_CALLBACK NULL
+#define block_engine_SetJitoProxyResponse_DEFAULT NULL
+
 extern const pb_msgdesc_t block_engine_SubscribePacketsRequest_msg;
 extern const pb_msgdesc_t block_engine_SubscribePacketsResponse_msg;
 extern const pb_msgdesc_t block_engine_SubscribeBundlesRequest_msg;
@@ -224,6 +251,8 @@ extern const pb_msgdesc_t block_engine_SubmitLeaderWindowInfoRequest_msg;
 extern const pb_msgdesc_t block_engine_SubmitLeaderWindowInfoResponse_msg;
 extern const pb_msgdesc_t block_engine_SetStrategyRequest_msg;
 extern const pb_msgdesc_t block_engine_SetStrategyResponse_msg;
+extern const pb_msgdesc_t block_engine_SetJitoProxyRequest_msg;
+extern const pb_msgdesc_t block_engine_SetJitoProxyResponse_msg;
 
 /* Defines for backwards compatibility with code written before nanopb-0.4.0 */
 #define block_engine_SubscribePacketsRequest_fields &block_engine_SubscribePacketsRequest_msg
@@ -237,12 +266,16 @@ extern const pb_msgdesc_t block_engine_SetStrategyResponse_msg;
 #define block_engine_SubmitLeaderWindowInfoResponse_fields &block_engine_SubmitLeaderWindowInfoResponse_msg
 #define block_engine_SetStrategyRequest_fields &block_engine_SetStrategyRequest_msg
 #define block_engine_SetStrategyResponse_fields &block_engine_SetStrategyResponse_msg
+#define block_engine_SetJitoProxyRequest_fields &block_engine_SetJitoProxyRequest_msg
+#define block_engine_SetJitoProxyResponse_fields &block_engine_SetJitoProxyResponse_msg
 
 /* Maximum encoded size of messages (where known) */
 /* block_engine_SubscribeBundlesResponse_size depends on runtime parameters */
 #define BLOCK_ENGINE_BLOCK_ENGINE_PB_H_MAX_SIZE  block_engine_SubscribeBlocksRequest_size
 #define block_engine_BlockBuilderFeeInfoRequest_size 0
 #define block_engine_BlockBuilderFeeInfoResponse_size 57
+#define block_engine_SetJitoProxyRequest_size    2
+#define block_engine_SetJitoProxyResponse_size   0
 #define block_engine_SetStrategyRequest_size     2
 #define block_engine_SetStrategyResponse_size    0
 #define block_engine_SubmitLeaderWindowInfoRequest_size 59

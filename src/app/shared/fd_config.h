@@ -421,6 +421,8 @@ struct fd_config {
       /* Harmonic scheduling strategy */
       char strategy[ 8 ];
       int  strategy_enum;
+      /* Whether the Harmonic block engine forwards Jito flow */
+      int  jito_proxy;
     } bundle;
 
     struct {

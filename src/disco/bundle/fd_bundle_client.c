@@ -68,6 +68,8 @@ fd_bundle_client_reset( fd_bundle_tile_t * ctx ) {
   ctx->builder_info_wait        = 0;
   ctx->set_strategy_done        = 0;
   ctx->set_strategy_wait        = 0;
+  ctx->set_jito_proxy_done      = 0;
+  ctx->set_jito_proxy_wait      = 0;
   ctx->packet_subscription_live = 0;
   ctx->packet_subscription_wait = 0;
   ctx->bundle_subscription_live = 0;
@@ -407,6 +409,32 @@ fd_bundle_client_set_strategy( fd_bundle_tile_t * ctx ) {
   FD_LOG_INFO(( "Setting scheduling strategy: %s", fd_bundle_strategy_cstr( ctx->strategy ) ));
 }
 
+static void
+fd_bundle_client_set_jito_proxy( fd_bundle_tile_t * ctx ) {
+  if( FD_UNLIKELY( fd_grpc_client_request_is_blocked( ctx->grpc_client ) ) ) return;
+
+  block_engine_SetJitoProxyRequest req = block_engine_SetJitoProxyRequest_init_default;
+  req.enabled = ctx->jito_proxy;
+
+  static char const path[] = "/block_engine.BlockEngineValidator/SetJitoProxy";
+  fd_grpc_h2_stream_t * request = fd_grpc_client_request_start(
+      ctx->grpc_client,
+      path, sizeof(path)-1,
+      FD_BUNDLE_CLIENT_REQ_SetJitoProxy,
+      &block_engine_SetJitoProxyRequest_msg, &req,
+      ctx->auther.access_token, ctx->auther.access_token_sz,
+      0 /* is_streaming */
+  );
+  if( FD_UNLIKELY( !request ) ) return;
+  fd_grpc_client_deadline_set(
+      request,
+      FD_GRPC_DEADLINE_RX_END,
+      fd_log_wallclock() + FD_BUNDLE_CLIENT_REQUEST_TIMEOUT );
+
+  ctx->set_jito_proxy_wait = 1;
+  FD_LOG_INFO(( "Setting Jito proxy: %s", ctx->jito_proxy ? "enabled" : "disabled" ));
+}
+
 void
 fd_bundle_client_queue_leader_window_info( fd_bundle_tile_t * ctx,
                                            ulong              slot,
@@ -582,14 +610,21 @@ fd_bundle_client_step_reconnect( fd_bundle_tile_t * ctx,
     return 1;
   }
 
+  /* Set Jito proxy (Harmonic block engine only) */
+  if( FD_UNLIKELY( ctx->harmonic_block_mode && !ctx->set_jito_proxy_done && !ctx->set_jito_proxy_wait ) ) {
+    fd_bundle_client_set_jito_proxy( ctx );
+    return 1;
+  }
+  int const jito_ready = !ctx->harmonic_block_mode || ( ctx->jito_proxy && ctx->set_jito_proxy_done );
+
   /* Subscribe to packets */
-  if( FD_UNLIKELY( !ctx->packet_subscription_live && !ctx->packet_subscription_wait ) ) {
+  if( FD_UNLIKELY( jito_ready && !ctx->packet_subscription_live && !ctx->packet_subscription_wait ) ) {
     fd_bundle_client_subscribe_packets( ctx );
     return 1;
   }
 
   /* Subscribe to bundles */
-  if( FD_UNLIKELY( !ctx->bundle_subscription_live && !ctx->bundle_subscription_wait ) ) {
+  if( FD_UNLIKELY( jito_ready && !ctx->bundle_subscription_live && !ctx->bundle_subscription_wait ) ) {
     fd_bundle_client_subscribe_bundles( ctx );
     return 1;
   }
@@ -1251,6 +1286,8 @@ fd_bundle_client_grpc_rx_msg(
     ctx->set_strategy_done = 1;
     break;
   }
+  case FD_BUNDLE_CLIENT_REQ_SetJitoProxy:
+    break; /* empty response, rx_end has the status */
   default:
     FD_LOG_ERR(( "Received unexpected gRPC message (request_ctx=%lu)", request_ctx ));
   }
@@ -1271,6 +1308,9 @@ fd_bundle_client_request_failed( fd_bundle_tile_t * ctx,
     break;
   case FD_BUNDLE_CLIENT_REQ_SetStrategy:
     ctx->set_strategy_wait = 0;
+    break;
+  case FD_BUNDLE_CLIENT_REQ_SetJitoProxy:
+    ctx->set_jito_proxy_wait = 0;
     break;
   case FD_BUNDLE_CLIENT_REQ_Bundle_SubscribePackets:
     ctx->packet_subscription_live = 0;
@@ -1363,6 +1403,10 @@ fd_bundle_client_grpc_rx_end(
       ctx->set_strategy_done = 1;
     }
     break;
+  case FD_BUNDLE_CLIENT_REQ_SetJitoProxy:
+    ctx->set_jito_proxy_wait = 0;
+    ctx->set_jito_proxy_done = resp->grpc_status==FD_GRPC_STATUS_OK;
+    break;
   default:
     break;
   }
@@ -1444,9 +1488,12 @@ fd_bundle_client_status( fd_bundle_tile_t const * ctx ) {
     return FD_BUNDLE_STATE_CONNECTING; /* not authenticated */
   }
 
-  if( FD_UNLIKELY( ( !ctx->builder_info_avail       ) |
-                   ( !ctx->packet_subscription_live ) |
-                   ( !ctx->bundle_subscription_live ) ) ) {
+  /* Without Jito there are no packet and bundle streams to wait for */
+  int const jito_live = ( ctx->harmonic_block_mode && !ctx->jito_proxy )
+                      ? ctx->set_jito_proxy_done
+                      : ( ctx->packet_subscription_live & ctx->bundle_subscription_live );
+  if( FD_UNLIKELY( ( !ctx->builder_info_avail ) |
+                   ( !jito_live               ) ) ) {
     return FD_BUNDLE_STATE_CONNECTING; /* not fully connected */
   }
 
@@ -1537,6 +1584,8 @@ fd_bundle_request_ctx_cstr( ulong request_ctx ) {
     return "SubmitLeaderWindowInfo";
   case FD_BUNDLE_CLIENT_REQ_SetStrategy:
     return "SetStrategy";
+  case FD_BUNDLE_CLIENT_REQ_SetJitoProxy:
+    return "SetJitoProxy";
   default:
     return "unknown";
   }

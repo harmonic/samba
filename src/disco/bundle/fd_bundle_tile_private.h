@@ -227,6 +227,11 @@ struct fd_bundle_tile {
   uchar set_strategy_done : 1;  /* SetStrategy RPC succeeded for this connection */
   uchar set_strategy_wait : 1;  /* Request already in-flight? */
 
+  /* Jito packets and bundles from the Harmonic block engine */
+  uchar jito_proxy          : 1;  /* Wanted? */
+  uchar set_jito_proxy_done : 1;  /* SetJitoProxy RPC succeeded for this connection */
+  uchar set_jito_proxy_wait : 1;  /* Request already in-flight? */
+
   /* Bundle subscriptions */
   uchar packet_subscription_live : 1;  /* Want to subscribe to a stream? */
   uchar packet_subscription_wait : 1;  /* Request already in-flight? */
@@ -404,6 +409,9 @@ typedef struct fd_bundle_tile fd_bundle_tile_t;
 
 /* Scheduling strategy selection */
 #define FD_BUNDLE_CLIENT_REQ_SetStrategy                        11
+
+/* Jito proxy selection */
+#define FD_BUNDLE_CLIENT_REQ_SetJitoProxy                       12
 
 FD_PROTOTYPES_BEGIN
 

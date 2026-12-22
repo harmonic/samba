@@ -1739,6 +1739,10 @@ telemetry = true
         #            revenue-prioritizing selection
         strategy = "fba"
 
+        # Whether to receive Jito packets and bundles from the block
+        # engine (harmonic block mode only).
+        jito_proxy = true
+
     # The pack tile takes incoming transactions that have been verified
     # by the verify tile and then deduplicated, and attempts to order
     # them in an optimal way to generate the most fees per compute

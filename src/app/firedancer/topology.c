@@ -2023,6 +2023,7 @@ fd_topo_configure_tile( fd_topo_tile_t * tile,
     tile->bundle.tpu_sni_len = strnlen( tile->bundle.tpu_sni, sizeof(tile->bundle.tpu_sni)-1UL );
     tile->bundle.harmonic_block_mode = config->tiles.bundle.harmonic_block_mode;
     tile->bundle.strategy = config->tiles.bundle.strategy_enum;
+    tile->bundle.jito_proxy = config->tiles.bundle.jito_proxy;
 
   } else if( FD_UNLIKELY( !strcmp( tile->name, "solcap" ) ) ) {
 

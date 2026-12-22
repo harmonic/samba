@@ -63,6 +63,14 @@ message SetStrategyRequest {
 
 message SetStrategyResponse {}
 
+// Selects whether the block engine proxies Jito packets and bundles for this
+// validator.
+message SetJitoProxyRequest {
+  bool enabled = 1;
+}
+
+message SetJitoProxyResponse {}
+
 /// Validators can connect to Block Engines to receive packets and bundles.
 service BlockEngineValidator {
   /// Validators can subscribe to the block engine to receive a stream of packets
@@ -87,4 +95,7 @@ service BlockEngineValidator {
 
   // Set the scheduling strategy for this validator session.
   rpc SetStrategy (SetStrategyRequest) returns (SetStrategyResponse) {}
+
+  // Enable or disable proxying of Jito packets and bundles for this validator.
+  rpc SetJitoProxy (SetJitoProxyRequest) returns (SetJitoProxyResponse) {}
 }

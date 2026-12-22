@@ -363,6 +363,7 @@ struct fd_topo_tile {
 
       /* Block engine scheduling strategy for Harmonic block mode */
       int   strategy;
+      int   jito_proxy; /* block engine forwards Jito flow? */
     } bundle;
 
     struct {

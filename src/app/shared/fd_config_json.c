@@ -591,6 +591,7 @@ fd_config_to_json( fd_config_t const * config,
       jw_str  ( &w, "tpu_tls_domain_name",           config->tiles.bundle.tpu_tls_domain_name );
       jw_bool ( &w, "harmonic_block_mode",           config->tiles.bundle.harmonic_block_mode );
       jw_str  ( &w, "strategy",                      config->tiles.bundle.strategy );
+      jw_bool ( &w, "jito_proxy",                    config->tiles.bundle.jito_proxy );
     jw_obj_close( &w );
     jw_obj_open( &w, "pack" );
       jw_ulong( &w, "max_pending_transactions", config->tiles.pack.max_pending_transactions );

@@ -779,6 +779,8 @@ privileged_init( fd_topo_t const *      topo,
   /* Scheduling strategy (block_engine_SchedulingStrategy; validated by fd_config) */
   ctx->strategy = tile->bundle.strategy;
 
+  ctx->jito_proxy = !!tile->bundle.jito_proxy;
+
   if( FD_UNLIKELY( tile->bundle.key_log_path[0] ) ) {
     ctx->keylog_fd = open( tile->bundle.key_log_path, O_WRONLY|O_APPEND|O_CREAT, 0600 );
     if( FD_UNLIKELY( ctx->keylog_fd < 0 ) ) {

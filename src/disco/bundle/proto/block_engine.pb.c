@@ -39,5 +39,11 @@ PB_BIND(block_engine_SetStrategyRequest, block_engine_SetStrategyRequest, AUTO)
 PB_BIND(block_engine_SetStrategyResponse, block_engine_SetStrategyResponse, AUTO)
 
 
+PB_BIND(block_engine_SetJitoProxyRequest, block_engine_SetJitoProxyRequest, AUTO)
+
+
+PB_BIND(block_engine_SetJitoProxyResponse, block_engine_SetJitoProxyResponse, AUTO)
+
+
 
 

@@ -1,4 +1,5 @@
 #include "test_bundle_common.c"
+#include "fd_bundle_tile.h"
 #include "proto/auth.pb.h"
 #include "proto/tpu.pb.h"
 #include "proto/block_engine.pb.h"
@@ -2477,6 +2478,95 @@ FD_UNIT_TEST( bundle_client_submit_leader_window_info ) {
   FD_TEST( state->metrics.leader_window_failed_cnt==0UL );
 
   test_bundle_env_destroy( env );
+}
+
+static void
+drain_tx( fd_bundle_tile_t * state ) {
+  fd_h2_rbuf_t * tx = state->grpc_client->frame_tx;
+  fd_h2_rbuf_skip( tx, fd_h2_rbuf_used_sz( tx ) );
+}
+
+/* answer_set_jito_proxy steps an idle connection until SetJitoProxy is
+   sent, checks the request and answers it with grpc_status. */
+
+static void
+answer_set_jito_proxy( fd_bundle_tile_t * state,
+                       uint               grpc_status ) {
+  state->backoff_until = 0L;
+  drain_tx( state );
+  FD_TEST( fd_bundle_client_step_reconnect( state, g_clock )==1 );
+  FD_TEST( state->set_jito_proxy_wait );
+
+  fd_h2_rbuf_t * tx = state->grpc_client->frame_tx;
+  fd_h2_frame_hdr_t frame_hdr;
+  fd_h2_rbuf_pop_copy( tx, &frame_hdr, sizeof(fd_h2_frame_hdr_t) );
+  FD_TEST( fd_h2_frame_type( frame_hdr.typlen )==FD_H2_FRAME_TYPE_HEADERS );
+  fd_h2_rbuf_skip( tx, fd_h2_frame_length( frame_hdr.typlen ) );
+  fd_h2_rbuf_pop_copy( tx, &frame_hdr, sizeof(fd_h2_frame_hdr_t) );
+  FD_TEST( fd_h2_frame_type( frame_hdr.typlen )==FD_H2_FRAME_TYPE_DATA );
+  fd_h2_rbuf_skip( tx, sizeof(fd_grpc_hdr_t) );
+  uchar req_buf[ 8 ];
+  ulong req_sz = fd_h2_rbuf_used_sz( tx );
+  FD_TEST( req_sz<=sizeof(req_buf) );
+  fd_h2_rbuf_pop_copy( tx, req_buf, req_sz );
+  block_engine_SetJitoProxyRequest req = block_engine_SetJitoProxyRequest_init_default;
+  pb_istream_t istream = pb_istream_from_buffer( req_buf, req_sz );
+  FD_TEST( pb_decode( &istream, &block_engine_SetJitoProxyRequest_msg, &req ) );
+  FD_TEST( req.enabled==state->jito_proxy );
+
+  /* No subscribing before the response */
+  FD_TEST( !fd_bundle_client_step_reconnect( state, g_clock ) );
+  FD_TEST( !state->packet_subscription_wait && !state->bundle_subscription_wait );
+
+  if( grpc_status==FD_GRPC_STATUS_OK ) fd_bundle_client_grpc_rx_msg( state, NULL, 0UL, FD_BUNDLE_CLIENT_REQ_SetJitoProxy );
+  fd_grpc_resp_hdrs_t hdrs = { .h2_status = 200, .grpc_status = grpc_status };
+  fd_bundle_client_grpc_rx_end( state, FD_BUNDLE_CLIENT_REQ_SetJitoProxy, &hdrs );
+  FD_TEST( !state->set_jito_proxy_wait );
+}
+
+FD_UNIT_TEST( bundle_client_set_jito_proxy ) {
+  for( int enabled=0; enabled<=1; enabled++ ) {
+    test_bundle_env_t env[1];
+    test_bundle_env_create( env, wksp );
+    test_bundle_env_mock_conn_empty( env );
+    fd_bundle_tile_t * state = env->state;
+    test_bundle_env_mock_h2_hs( state );
+    test_bundle_env_mock_builder_info( state );
+    state->grpc_client->conn->flags = 0;
+    state->grpc_client->conn->peer_settings.max_concurrent_streams = 8;
+    state->auther.state                     = FD_BUNDLE_AUTH_STATE_DONE_WAIT;
+    state->harmonic_block_mode              = 1;
+    state->set_strategy_done                = 1;
+    state->harmonic_block_subscription_live = 1;
+    state->jito_proxy                       = !!enabled;
+
+    /* Any failure is retried rather than subscribing without a choice */
+    answer_set_jito_proxy( state, FD_GRPC_STATUS_UNAVAILABLE );
+    answer_set_jito_proxy( state, FD_GRPC_STATUS_UNIMPLEMENTED );
+    FD_TEST( fd_bundle_client_status( state )==FD_BUNDLE_STATE_CONNECTING );
+    answer_set_jito_proxy( state, FD_GRPC_STATUS_OK );
+
+    if( enabled ) {
+      FD_TEST( fd_bundle_client_step_reconnect( state, g_clock )==1 );
+      FD_TEST( state->packet_subscription_wait );
+      drain_tx( state );
+      FD_TEST( fd_bundle_client_step_reconnect( state, g_clock )==1 );
+      FD_TEST( state->bundle_subscription_wait );
+      FD_TEST( fd_bundle_client_status( state )==FD_BUNDLE_STATE_CONNECTING );
+      fd_bundle_client_grpc_rx_start( state, FD_BUNDLE_CLIENT_REQ_Bundle_SubscribePackets );
+      fd_bundle_client_grpc_rx_start( state, FD_BUNDLE_CLIENT_REQ_Bundle_SubscribeBundles );
+    } else {
+      FD_TEST( !fd_bundle_client_step_reconnect( state, g_clock ) );
+      FD_TEST( !state->packet_subscription_wait && !state->bundle_subscription_wait );
+    }
+    FD_TEST( fd_bundle_client_status( state )==FD_BUNDLE_STATE_CONNECTED );
+
+    /* A new connection chooses again */
+    fd_bundle_client_reset( state );
+    FD_TEST( !state->set_jito_proxy_done );
+
+    test_bundle_env_destroy( env );
+  }
 }
 
 int
