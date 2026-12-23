@@ -340,12 +340,13 @@ before_credit( fd_bundle_tile_t *  ctx,
     return;
   }
 
-  /* set-strategy changed the strategy; reconnect to resend it */
-  ulong strategy_seq = FD_VOLATILE_CONST( ctx->strategy_seq );
-  if( FD_UNLIKELY( strategy_seq!=ctx->strategy_seq_applied ) ) {
-    ctx->strategy_seq_applied = strategy_seq;
-    ctx->defer_reset          = 1;
-    ctx->next_step_deadline   = 0L;
+  /* set-strategy or set-jito-proxy changed a setting; reconnect to
+     resend it */
+  ulong reconnect_seq = FD_VOLATILE_CONST( ctx->reconnect_seq );
+  if( FD_UNLIKELY( reconnect_seq!=ctx->reconnect_seq_applied ) ) {
+    ctx->reconnect_seq_applied = reconnect_seq;
+    ctx->defer_reset           = 1;
+    ctx->next_step_deadline    = 0L;
   }
 
   /* Defer gRPC while harmonic staging waits for after_credit so block
@@ -779,7 +780,7 @@ privileged_init( fd_topo_t const *      topo,
   /* Scheduling strategy (block_engine_SchedulingStrategy; validated by fd_config) */
   ctx->strategy = tile->bundle.strategy;
 
-  ctx->jito_proxy = !!tile->bundle.jito_proxy;
+  ctx->jito_proxy = tile->bundle.jito_proxy;
 
   if( FD_UNLIKELY( tile->bundle.key_log_path[0] ) ) {
     ctx->keylog_fd = open( tile->bundle.key_log_path, O_WRONLY|O_APPEND|O_CREAT, 0600 );

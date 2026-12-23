@@ -222,13 +222,13 @@ struct fd_bundle_tile {
 
   /* Scheduling strategy selection */
   int   strategy;               /* block_engine_SchedulingStrategy value */
-  ulong strategy_seq;           /* bumped by the set-strategy command */
-  ulong strategy_seq_applied;   /* last strategy_seq acted on */
+  ulong reconnect_seq;          /* bumped by the set-strategy and set-jito-proxy commands */
+  ulong reconnect_seq_applied;  /* last reconnect_seq acted on */
   uchar set_strategy_done : 1;  /* SetStrategy RPC succeeded for this connection */
   uchar set_strategy_wait : 1;  /* Request already in-flight? */
 
   /* Jito packets and bundles from the Harmonic block engine */
-  uchar jito_proxy          : 1;  /* Wanted? */
+  int   jito_proxy;               /* Wanted? */
   uchar set_jito_proxy_done : 1;  /* SetJitoProxy RPC succeeded for this connection */
   uchar set_jito_proxy_wait : 1;  /* Request already in-flight? */
 

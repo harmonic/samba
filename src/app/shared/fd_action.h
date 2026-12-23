@@ -220,6 +220,10 @@ union fdctl_args {
   struct {
     int strategy_enum;
   } set_strategy;
+
+  struct {
+    int enabled;
+  } set_jito_proxy;
 };
 
 typedef union fdctl_args args_t;
